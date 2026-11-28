@@ -14,7 +14,7 @@ Next enhancements (phase 2) are specified in `docs/PRD.md` (E1: Telegram reminde
 Status: design agreed 2026-11-06. **M1–M9 built** (records, profiles, Fold layouts, app lock,
 fingerprint, sensitive vault, auto-lock, encrypted photos and PDFs, scanning and reading details,
 calendar reminders and Home summary, renew flow and History, encrypted GitHub sync, backups,
-type and field editor, optional document title, list sorted by expiry → type → title, images locked for every type, fingerprint retries, image viewer arrows on the image + swipe, Home calendar view, calendar files confirmed by you, Start fresh for Google Calendar, search keeps the keyboard open, fully automatic sync, three Home designs (List · Timeline · Family) chosen in Settings; 398 jsdom checks, `npm test`). Live at aufisn.github.io/expiry; next: test on the Fold.
+type and field editor, optional document title, list sorted by expiry → type → title, images locked for every type, fingerprint retries, image viewer arrows on the image + swipe, Home calendar view, calendar files confirmed by you, Start fresh for Google Calendar, search keeps the keyboard open, fully automatic sync, three Home designs (List · Timeline · Family) chosen in Settings; 434 jsdom checks, `npm test`). Live at aufisn.github.io/expiry; next: test on the Fold.
 
 M2 notes (decisions made while building):
 - The app lock is **required** in Expiry (optional in Mandoos): setup asks for a password (8+ characters)
@@ -468,3 +468,12 @@ tap an open one to close it; several can be open and the rest stay in view. Open
 until closed or Expiry is closed. Unfolded, Settings sits in the right-hand pane and works the same as
 folded (Home stays on the left). Links to sync/backup open Settings with Your data open.
 Home's header has no People button; People is in Settings → People and documents.
+
+**Telegram reminders (E1, 2026-11-28, mock-up `ux/telegram-reminders.html`):** Worker in the separate
+folder `Expiry-Reminders` (Cloudflare Worker + D1, hourly run at the app's reminder time, buttons
+Acknowledge · Renewing now · Snooze… (1 day / 1 week / 1 month) · Open in Expiry; /next /person /snoozed).
+The app sends the whole list after every change (only when it differs), with labels made from the type name
+and the person's first name, or "A document"; never numbers, titles, issuers, notes or images. The Worker
+address and access code live in the encrypted state (never in a plain backup). Telegram state shows on Home
+rows and on the document; "Renewing now" offers to record the renewal. A snooze holds the document's later
+reminders (not the expiry day); "Renewing now" stops them all. Lockout is per address.

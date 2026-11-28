@@ -112,6 +112,13 @@
   .set-sec > .ti:first-child{font-size:22px; color:var(--accent); width:28px; text-align:center; flex:none;}
   .set-sec b{display:block; font-weight:600;} .set-sec small{display:block; color:var(--text-2); font-size:12px; margin-top:2px;}
   .set-sec .ti-chevron-down,.set-sec .ti-chevron-up{color:var(--text-3); font-size:20px;}
+  .tg-steps{list-style:none; counter-reset:tg; padding:0; margin:4px 0 12px;}
+  .tg-steps li{counter-increment:tg; position:relative; padding:0 0 14px 32px;}
+  .tg-steps li::before{content:counter(tg); position:absolute; left:0; top:0; width:22px; height:22px; border-radius:50%; background:var(--accent-bg); color:var(--accent); font-size:12px; font-weight:600; display:flex; align-items:center; justify-content:center;}
+  .tg-steps input{width:100%; margin-top:6px; padding:11px 12px; border-radius:10px; border:1px solid var(--border); background:var(--surface); color:var(--text); outline:none;}
+  .tg-steps input:focus{border-color:var(--accent);}
+  .tag.warn{background:var(--amber-bg); color:var(--amber);}
+  .tg-renew{border-color:var(--accent); padding:10px 14px;}
   .set-acc{margin:0 0 8px;} .set-acc .set-sec{margin:0;}
   .set-acc.open .set-sec{border-bottom-left-radius:0; border-bottom-right-radius:0; background:var(--surface-2);}
   .set-acc.open .set-sec .ti-chevron-up{color:var(--accent);}
@@ -399,7 +406,7 @@
    chokepoint (encrypted, async, coalesced), startApp() runs after unlock.
    Nothing is ever written to storage unencrypted.
    ===================================================================================== */
-const APP_VERSION = 'M10';
+const APP_VERSION = 'M11';
 const STATE_KEY = 'expiry_state';
 const LOCK_REC_KEY = 'expiry_lock_v1';
 const BIO_KEY = 'expiry_bio';
@@ -551,6 +558,7 @@ function save(){
   if(_locked || !lockRec || !_sessionKey) return;
   secureWrite(STATE_KEY, JSON.stringify(state));
   if(typeof noteLocalChange==='function') noteLocalChange();
+  if(typeof scheduleTgPush==='function') scheduleTgPush();
 }
 // crypto.subtle is async but save() is synchronous, so writes are coalesced: the newest JSON per
 // key is encrypted and stored by one background loop. lockApp() awaits flushSecureWrites() first.
@@ -859,7 +867,8 @@ function docRowHTML({d, st}, opts){
   opts = opts || {};
   const t = typeById(d.typeId), p = profileById(d.ownerId), today = todayDate();
   const owner = opts.showOwner!==false && ui.profile==='all' && p ? `<span class="dot pc-${esc(p.color)}"></span>${esc(p.name)}` : '';
-  const sub = [owner, esc(rowDateLine(d, st)), esc(listValue(d))].filter(Boolean).join(' · ');
+  const tw = typeof tgRowWord==='function' ? tgRowWord(d) : '';
+  const sub = [owner, esc(rowDateLine(d, st)), esc(listValue(d)), tw ? `<i class="ti ti-brand-telegram" aria-hidden="true"></i> ${esc(tw)}` : ''].filter(Boolean).join(' · ');
   const badge = st==='archived' || st==='renewing' ? badgeText(d, today) : timeLeftWords(d.values.expiry, today) || badgeText(d, today);
   return `<button class="row${opts.sel===d.id?' sel':''}" data-act="openDoc" data-id="${esc(d.id)}">
       <i class="ti ti-${esc(t.icon)}" aria-hidden="true"></i>
@@ -1158,6 +1167,7 @@ function renderSide(entry){
   else if(entry.screen==='profiles') html = renderProfiles();
   else if(entry.screen==='profile-edit') html = renderProfileEditor();
   else if(entry.screen==='settings') html = renderSettings(entry);
+  else if(entry.screen==='tg-setup') html = renderTgSetup();
   else if(entry.screen==='types') html = renderTypes();
   else if(entry.screen==='type-edit') html = renderTypeEditor();
   else if(entry.screen==='history') html = renderHistory(entry);
@@ -1213,6 +1223,7 @@ function renderDetail(entry){
       : `<button class="btn" data-act="renew" data-id="${esc(d.id)}"><i class="ti ti-refresh" aria-hidden="true"></i>Renew</button><button class="btn primary" data-act="editDoc" data-id="${esc(d.id)}"><i class="ti ti-edit" aria-hidden="true"></i>Edit</button>`}</div>
     ${archivedLineHTML(d)}
     ${renewalCardHTML(d)}
+    ${tgRenewCardHTML(d)}
     <div class="sec-title">Details</div>
     <div class="card">${rows || '<div class="kv"><span class="muted">No details yet</span></div>'}</div>
     ${d.values.note?`<div class="sec-title">Note</div><div class="card"><div class="note">${esc(d.values.note)}</div></div>`:''}
@@ -1224,6 +1235,7 @@ function renderDetail(entry){
       : (remRows || '<div class="kv"><span class="muted">No reminders</span></div>')}</div>
     ${allPassed && st!=='expired' && st!=='archived' && st!=='renewing' ? `<div class="muted">All reminder dates have passed, so your calendar gets one reminder tomorrow instead.</div>`:''}
     ${calStatusHTML(d)}
+    ${tgDocLineHTML(d)}
     ${syncLineHTML('doc-sync-line', 'Saved and synced')}
     <div class="sec-title">History</div>
     ${historyListHTML(d)}`;
@@ -1499,7 +1511,7 @@ const SETTINGS_SECTIONS = [
 ];
 function settingsSummary(k){
   if(k==='people'){ const n = activeProfiles().length; return `${n} ${n===1?'person':'people'} · ${state.types.length} document types · scans read ${state.settings.dateFormat==='MDY'?'month':'day'}-first`; }
-  if(k==='reminders'){ const c = calNeedsUpdate().length; return `${state.settings.reminderTime||'09:00'} · ${c ? c+' not up to date in your calendar' : 'calendar up to date'} · “Needs attention” ${state.settings.summaryOnOpen===false?'hidden':'shown'}`; }
+  if(k==='reminders'){ const c = calNeedsUpdate().length; return `${state.settings.reminderTime||'09:00'} · ${c ? c+' not up to date in your calendar' : 'calendar up to date'} · Telegram ${tgCfg()?'on':'off'}`; }
   if(k==='look'){ const d = HOME_DESIGNS.find(x=>x[0]===homeDesign()); return `${d?d[1]:'List'} home · ${state.settings.theme==='paper'?'Paper':'Midnight'} · ${fmtDate('2027-04-14')}`; }
   if(k==='security'){ const al = AUTOLOCK_OPTIONS.find(o=>o[0]===autoLockSetting()); return `Fingerprint ${loadBio()?'on':'off'} · auto-lock ${al ? al[1].toLowerCase() : ''} · ${state.settings.revealMode==='each'?'reveal asks every time':'reveal 60 s, one document'}`; }
   if(k==='data'){ const last = state.settings.lastBackupAt; return `${syncCfg ? syncStatusText() : 'GitHub sync off'} · ${last ? 'backup '+fmtDate(last.slice(0,10)) : 'no backup yet'}`; }
@@ -1546,10 +1558,7 @@ function settingsSectionHTML(k){
         <button class="chip${state.settings.summaryOnOpen===false?' on':''}" data-act="summaryToggle" data-v="off">Don’t show</button>
       </div>
     </div>
-    <div class="card" style="padding:10px 14px;opacity:.7">
-      <div class="row-title"><i class="ti ti-brand-telegram" aria-hidden="true"></i> Telegram reminders</div>
-      <p class="sub">Coming later.</p>
-    </div>`;
+    ${tgSettingsCardHTML()}`;
   if(k==='look') return `
     <div class="card" style="padding:10px 14px">
       <div class="row-title">Home design</div>
@@ -2135,6 +2144,16 @@ const ACT = {
     if(window.innerWidth>=720 && top && top.screen!=='edit' && top.screen!=='profile-edit') replaceTop(entry); else push(entry);
     if(section) showSettingsSection(section);
   },
+  tgSetup: ()=>{ tgDraft = { url:'', code:'', label:'person', error:'', busy:false }; push({kind:'pane', screen:'tg-setup'}); },
+  tgDraftLabel: el=>{ if(tgDraft){ tgDraft.label = el.dataset.v==='generic' ? 'generic' : 'person'; renderSide(topPane()); } },
+  tgConnect: ()=>tgConnect(),
+  tgLabel: el=>{ const c = tgCfg(); if(!c) return; c.label = el.dataset.v==='generic' ? 'generic' : 'person'; save(); renderSide(topPane()); },
+  tgTest: async ()=>{ try{ const r = await tgApi('POST', '/api/test'); toast(r.status===200 ? 'Test message sent. Check Telegram.' : tgErrorText(r.status)); }catch(e){ toast('Couldn’t reach the Worker.'); } },
+  tgOff: ()=>openSheet({ render:()=>`<h3>Turn off Telegram reminders?</h3><p class="sub">The reminder list is deleted from the Worker and no more messages are sent. Your calendar reminders aren’t affected.</p>
+      <button class="opt danger" data-act="sheetChoice" data-i="0"><i class="ti ti-bell-off" aria-hidden="true"></i><div><div class="opt-t">Turn off</div></div></button>
+      <button class="opt" data-act="back"><i class="ti ti-x" aria-hidden="true"></i><div><div class="opt-t">Cancel</div></div></button>`,
+      choices:[()=>{ pop(); tgTurnOff(); }] }),
+  tgNotNow: el=>{ _tgDismissed.add(el.dataset.id); renderSide(topPane()); },
   settingsSection: el=>{
     const k = el.dataset.s; if(!SETTINGS_SECTIONS.some(x=>x[0]===k)) return;
     if(settingsOpen.has(k)) settingsOpen.delete(k); else settingsOpen.add(k);
@@ -2205,6 +2224,7 @@ function onBind(e){
     tdraft.dirty = true; return;
   }
   if(b==='fdvalue'){ const t = topEntry(); if(t && t.fieldSheet) t.f[el.dataset.key] = el.value; return; }
+  if(b==='tgdraft' && tgDraft){ if(el.dataset.key==='url' || el.dataset.key==='code') tgDraft[el.dataset.key] = el.value; return; }
   if(b==='autolock'){ if(e.type==='change') setAutoLock(el.value); return; }
   if(b==='remtime'){ if(e.type==='change' && /^\d{2}:\d{2}$/.test(el.value)){ state.settings.reminderTime = el.value; save(); renderHome(); toast('Reminder time: '+el.value+'. Update your calendar to apply it.'); } return; }
 }
@@ -2534,6 +2554,7 @@ async function finishUnlock(key){
   startApp();
   await lockTypeImages().catch(e=>{ console.error(e); return 0; });
   maybeAutoSyncOnOpen();
+  tgOnOpen();
   loadBackupDirName();
   return true;
 }
@@ -2552,6 +2573,7 @@ async function lockApp(){
     if(_locked) return;
   }
   _locked = true;               // from here save() is a no-op
+  clearTimeout(_tgTimer); tgStatus = null; tgDraft = null; _tgDismissed.clear();
   if(_bioAbort){ try{ _bioAbort.abort(); }catch(e){} } _bioRun++; _bioInFlight = false; _bioAbort = null;
   await flushSecureWrites();    // anything already queued still needs the key
   _sessionKey = null;
@@ -4041,6 +4063,214 @@ function calStatusHTML(d){
   return `<div class="cal-line"><i class="ti ti-calendar" aria-hidden="true"></i><span>Not in your calendar yet</span><button class="mini-btn" data-act="calDoc" data-id="${esc(d.id)}">Add to calendar</button></div>`;
 }
 
+
+/* ---------- Telegram reminders (PRD E1) ----------
+   The app sends the Worker a list of reminders: dates, opaque ids and a label made only from the
+   type name and the person's first name ("Adam’s passport") or "A document". Never document numbers,
+   issuers, notes, images or the free-text title. The Worker's address and access code are kept in
+   state.settings.telegram, i.e. inside the encrypted app data. */
+const TG_SIG_KEY = 'expiry_tg_sig'; // per device: a hash of the last list sent (no content)
+let tgStatus = null, tgNote = '', _tgBusy = false, _tgAgain = false, _tgTimer = null, _tgLastStatusAt = 0, tgDraft = null;
+const _tgDismissed = new Set();
+const TG_RE_ID = /^[A-Za-z0-9._:-]{1,60}$/, TG_RE_REF = /^[A-Za-z0-9_-]{1,40}$/;
+function tgCfg(){ const t = state.settings && state.settings.telegram; return t && t.url && t.code ? t : null; }
+function tgClean(s){ return String(s||'').replace(/\d/g, '').replace(/\s+/g, ' ').trim(); }
+function tgTypeWord(d){ const n = tgClean(typeById(d.typeId).name); return /^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n; }
+function tgFirstName(p){ return p ? tgClean(p.name).split(' ')[0] : ''; }
+function tgLabel(d, mode){
+  if((mode || (tgCfg()||{}).label) === 'generic') return 'A document';
+  const who = tgFirstName(profileById(d.ownerId)), what = tgTypeWord(d) || 'document';
+  return ((who ? who + '’s ' : '') + what).slice(0, 80);
+}
+function tgItems(mode, today){
+  today = today || todayDate();
+  const out = [], seen = new Set();
+  const add = it => { if(TG_RE_ID.test(it.id) && TG_RE_REF.test(it.doc) && TG_RE_REF.test(it.owner) && !seen.has(it.id)){ seen.add(it.id); out.push(it); } };
+  for(const d of state.documents){
+    const st = docStatus(d, today);
+    if(st==='archived' || st==='expired' || !d.ownerId) continue;
+    const base = { doc:d.id, owner:d.ownerId, label:tgLabel(d, mode) };
+    if(st==='renewing'){
+      const e = d.renewal && d.renewal.expectedBy;
+      if(e && parseISO(e)) add(Object.assign({ id:`f-${d.id}-${e}`, date:e, exp:e, kind:'followup' }, base));
+      continue;
+    }
+    const exp = d.values.expiry, ed = parseISO(exp); if(!ed) continue;
+    for(const rm of (d.reminders||[])) add(Object.assign({ id:`r-${d.id}-${rm.amount}${String(rm.unit||'d')[0]}-${exp}`, date:toISO(shiftDate(ed, -rm.amount, rm.unit)), exp, kind:'reminder' }, base));
+    add(Object.assign({ id:`e-${d.id}-${exp}`, date:exp, exp, kind:'expiry' }, base));
+  }
+  return out;
+}
+function tgPayload(){
+  const c = tgCfg(), mode = c.label==='generic' ? 'generic' : 'person';
+  let tz = 'UTC'; try{ tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; }catch(e){}
+  const people = mode==='generic' ? [] : activeProfiles().map(pr=>({ id:pr.id, name:tgFirstName(pr) })).filter(x=>x.name && TG_RE_REF.test(x.id));
+  return { version:Date.now(), tz, sendTime:state.settings.reminderTime || '09:00', items:tgItems(mode), people };
+}
+function tgHash(str){ let h = 2166136261; for(let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h>>>0).toString(36) + '.' + str.length; }
+function tgSig(pl, c){ return tgHash(JSON.stringify([c.url, pl.tz, pl.sendTime, pl.items, pl.people])); }
+async function tgApi(method, path, body, cfg){
+  const c = cfg || tgCfg(); if(!c) throw new Error('off');
+  const res = await fetch(c.url.replace(/\/+$/, '') + path, { method, cache:'no-store', referrerPolicy:'no-referrer',
+    headers:Object.assign({ Authorization:'Bearer ' + c.code }, body ? { 'Content-Type':'application/json' } : {}), body:body ? JSON.stringify(body) : undefined });
+  let j = null; try{ j = await res.json(); }catch(e){}
+  return { status:res.status, body:j };
+}
+function tgErrorText(status){ return status===401 ? 'Access code not accepted' : status===429 ? 'Too many wrong codes: try again in 15 minutes' : 'The Worker didn’t answer (' + status + ')'; }
+function scheduleTgPush(delay){ if(!tgCfg() || _locked) return; clearTimeout(_tgTimer); _tgTimer = setTimeout(()=>{ tgPush(); }, delay==null ? 3000 : delay); }
+// Sends the whole list when it differs from the last one sent from this device; offline → tried again on open.
+async function tgPush(force){
+  const c = tgCfg(); if(!c || _locked) return false;
+  if(_tgBusy){ _tgAgain = true; return false; }
+  const pl = tgPayload(), sig = tgSig(pl, c);
+  let last = ''; try{ last = localStorage.getItem(TG_SIG_KEY) || ''; }catch(e){}
+  if(!force && last===sig) return true;
+  _tgBusy = true;
+  try{
+    const r = await tgApi('PUT', '/api/schedule', pl, c);
+    if(r.status===200){ try{ localStorage.setItem(TG_SIG_KEY, sig); }catch(e){} tgNote = ''; return true; }
+    if(r.status===409){ tgNote = 'Another device sent a newer list'; return false; }
+    tgNote = tgErrorText(r.status); return false;
+  }catch(e){ tgNote = 'Offline: the list will be sent when you’re back online'; return false; }
+  finally{ _tgBusy = false; tgRedraw(); if(_tgAgain){ _tgAgain = false; scheduleTgPush(0); } }
+}
+async function tgRefreshStatus(){
+  if(!tgCfg() || _locked) return;
+  _tgLastStatusAt = Date.now();
+  try{
+    const r = await tgApi('GET', '/api/status');
+    if(_locked) return;
+    if(r.status===200 && r.body){ tgStatus = r.body; tgNote = ''; } else tgNote = tgErrorText(r.status);
+  }catch(e){ tgNote = 'Offline: Telegram state not updated'; }
+  tgRedraw();
+}
+function tgOnOpen(){ if(!tgCfg()) return; tgPush().then(()=>tgRefreshStatus()); }
+function tgRedraw(){
+  if(_locked) return;
+  const top = topPane(), ae = document.activeElement;
+  if(top && (top.screen==='detail' || top.screen==='settings') && !(ae && /INPUT|SELECT|TEXTAREA/.test(ae.tagName) && $('side-pane').contains(ae))) renderSide(top);
+  if(ae && ae.id==='search-input') renderHomeKeepSearchFocus(); else renderHome();
+}
+// what Telegram last said about a document
+function tgDocState(d){
+  if(!tgStatus || !tgCfg()) return null;
+  const st = (tgStatus.states||[]).filter(x=>x.doc===d.id);
+  if(!st.length) return null;
+  const day = x=>{ const a = x.at ? toISO(new Date(x.at)) : '', l = x.lastSent || ''; return (a > l ? a : l) + (a && a >= l ? '1' : '0'); };
+  return st.slice().sort((a,b)=>day(a)<day(b)?1:-1)[0];
+}
+function tgShortDate(iso){ iso = String(iso||''); const x = iso.length > 10 ? new Date(iso) : parseISO(iso); return x && !isNaN(x) ? x.getDate()+' '+MONTHS[x.getMonth()] : ''; }
+function tgRowWord(d){
+  const s = tgDocState(d); if(!s) return '';
+  const today = toISO(todayDate());
+  if(s.status==='renewing') return 'renewing';
+  if(s.status==='snoozed' && s.until > today) return 'snoozed to ' + tgShortDate(s.until);
+  if(s.status==='ack') return 'acknowledged';
+  return s.sent ? 'not answered' : '';
+}
+function tgNextDate(d){
+  const today = toISO(todayDate());
+  const n = tgItems().filter(i=>i.doc===d.id && i.date > today).sort((a,b)=>a.date<b.date?-1:1)[0];
+  return n ? n.date : '';
+}
+function tgDocLineHTML(d){
+  if(!tgCfg()) return '';
+  const st = docStatus(d, todayDate()); if(st==='archived' || st==='expired') return '';
+  const s = tgDocState(d), next = tgNextDate(d), today = toISO(todayDate());
+  const nx = next ? ' · next reminder ' + fmtDateLong(next) : '';
+  let cls = '', text;
+  if(s && s.status==='renewing'){ cls = 'ok'; text = 'Marked renewing in Telegram ' + tgShortDate(s.at); }
+  else if(s && s.status==='snoozed' && s.until > today) text = 'Snoozed in Telegram until ' + tgShortDate(s.until);
+  else if(s && s.status==='ack'){ cls = 'ok'; text = 'Acknowledged in Telegram ' + tgShortDate(s.at) + nx; }
+  else if(s && s.sent) text = 'Sent ' + (s.sent===1 ? 'once' : s.sent + ' times') + ' in Telegram, not answered yet';
+  else if(next) text = 'Telegram reminder on ' + fmtDateLong(next);
+  else return '';
+  return `<div class="cal-line ${cls}"><i class="ti ti-brand-telegram" aria-hidden="true"></i><span>${esc(text)}</span></div>`;
+}
+// "Renewing now" tapped in Telegram: offer to record the renewal
+function tgRenewCardHTML(d){
+  const s = tgDocState(d); if(!s || s.status!=='renewing' || _tgDismissed.has(s.id)) return '';
+  const st = docStatus(d, todayDate()); if(st==='renewing' || st==='archived') return '';
+  return `<div class="card tg-renew"><div class="row-title">Marked “Renewing now” in Telegram</div>
+    <p class="sub">Record the renewal? When you applied, and when the new one is expected.</p>
+    <div class="sec-actions"><button class="btn primary" data-act="renew" data-id="${esc(d.id)}">Record renewal</button><button class="btn" data-act="tgNotNow" data-id="${esc(s.id)}">Not now</button></div></div>`;
+}
+function tgSettingsCardHTML(){
+  const c = tgCfg();
+  if(!c) return `<div class="card" style="padding:10px 14px">
+      <div class="row-title"><i class="ti ti-brand-telegram" aria-hidden="true"></i> Telegram reminders</div>
+      <p class="sub">Get each reminder as a Telegram message, with buttons to acknowledge, snooze or mark as renewing.</p>
+      <div class="sec-actions"><button class="btn primary" data-act="tgSetup"><i class="ti ti-plug-connected" aria-hidden="true"></i>Set up</button></div>
+    </div>`;
+  const s = tgStatus, mode = c.label==='generic' ? 'generic' : 'person';
+  const stale = s && s.lastRun && Date.now() - Date.parse(s.lastRun) > 2*86400000;
+  const line = tgNote ? tgNote
+    : !s ? 'Connected · checking…'
+    : 'Connected · ' + (s.lastRun ? 'last run ' + tgShortDate(s.lastRun) + ' ' + new Date(s.lastRun).toTimeString().slice(0,5) : 'not run yet') + ' · ' + s.count + ' reminder' + (s.count===1?'':'s') + ' on the server';
+  return `<div class="card" style="padding:10px 14px" id="tg-card">
+      <div class="row-title"><i class="ti ti-brand-telegram" aria-hidden="true"></i> Telegram reminders <span class="tag${tgNote||stale?' warn':''}">${tgNote||stale?'Check':'On'}</span></div>
+      <p class="sub" id="tg-status">${esc(line)}</p>
+      ${stale ? '<p class="sub" style="color:var(--amber)">The Worker hasn’t run for 2 days. Check it in Cloudflare.</p>' : ''}
+      <div class="row-title" style="margin-top:8px">What the message says</div>
+      <div class="chips"><button class="chip${mode==='person'?' on':''}" data-act="tgLabel" data-v="person">Type and person</button><button class="chip${mode==='generic'?' on':''}" data-act="tgLabel" data-v="generic">Generic</button></div>
+      <p class="muted">“${esc(mode==='generic' ? 'A document expires on 26 Jun 2027' : 'Adam’s passport expires 26 Jun 2027')}”. Never numbers, notes or images.</p>
+      <div class="sec-actions"><button class="btn" data-act="tgTest"><i class="ti ti-send" aria-hidden="true"></i>Send a test message</button><button class="btn danger" data-act="tgOff">Turn off</button></div>
+      <p class="muted">Sent at your reminder time (${esc(state.settings.reminderTime||'09:00')}).</p>
+    </div>`;
+}
+function renderTgSetup(){
+  const d = tgDraft || (tgDraft = { url:'', code:'', label:'person', error:'', busy:false });
+  return paneTop('Telegram reminders') + `
+    <ol class="tg-steps">
+      <li><label class="row-title" for="tg-url">Worker address</label><p class="sub">Shown at the end of the setup script</p>
+        <input id="tg-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://expiry-reminders.….workers.dev" value="${esc(d.url)}" data-bind="tgdraft" data-key="url"></li>
+      <li><label class="row-title" for="tg-code">Access code</label><p class="sub">Also shown by the setup script. Stored encrypted with your data.</p>
+        <input id="tg-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(d.code)}" data-bind="tgdraft" data-key="code"></li>
+      <li><div class="row-title">What the message says</div>
+        <div class="chips"><button class="chip${d.label==='person'?' on':''}" data-act="tgDraftLabel" data-v="person">Type and person</button><button class="chip${d.label==='generic'?' on':''}" data-act="tgDraftLabel" data-v="generic">Generic</button></div>
+        <p class="muted">Type and person: “Adam’s passport expires 26 Jun 2027”<br>Generic: “A document expires on 26 Jun 2027”</p></li>
+    </ol>
+    <div class="card" style="padding:10px 14px"><p class="muted" style="margin:0"><i class="ti ti-shield-lock" aria-hidden="true"></i> What leaves this phone: the type, the person’s first name and the dates. Never document numbers, notes or images. Telegram chats with a bot are not end-to-end encrypted.</p></div>
+    ${d.error ? `<p class="err" role="alert">${esc(d.error)}</p>` : ''}
+    <div class="actions"><button class="btn primary" data-act="tgConnect"${d.busy?' disabled':''}><i class="ti ti-send" aria-hidden="true"></i>${d.busy?'Connecting…':'Connect and send a test'}</button></div>`;
+}
+async function tgConnect(){
+  const d = tgDraft; if(!d || d.busy) return;
+  const url = d.url.trim().replace(/\/+$/, ''), code = d.code.trim();
+  let ok = false; try{ const u = new URL(url); ok = u.protocol==='https:' && !u.username && !u.password && u.pathname.replace(/\/+$/, '')===''; }catch(e){}
+  d.error = !ok ? 'Type the Worker address, starting with https://' : code.length < 32 ? 'The access code is 32 or more characters' : '';
+  if(d.error){ renderSide(topPane()); return; }
+  d.busy = true; renderSide(topPane());
+  const cfg = { url, code, label:d.label==='generic' ? 'generic' : 'person' };
+  try{
+    const r = await tgApi('POST', '/api/test', null, cfg);
+    if(r.status!==200){ d.error = r.status===502 ? 'Connected, but Telegram didn’t take the test message. Check the bot in the setup script.' : tgErrorText(r.status); return; }
+    state.settings.telegram = cfg; save(); tgDraft = null;
+    try{ localStorage.removeItem(TG_SIG_KEY); }catch(e){}
+    goBack(); toast('Connected. Check Telegram for the test message.');
+    await tgPush(true); tgRefreshStatus();
+  }catch(e){ d.error = 'Couldn’t reach that address. Check it and your connection.'; }
+  finally{ if(tgDraft===d){ d.busy = false; if(topPane() && topPane().screen==='tg-setup') renderSide(topPane()); } }
+}
+async function tgTurnOff(){
+  const c = tgCfg(); if(!c) return;
+  let r = null; try{ r = await tgApi('DELETE', '/api/schedule', null, c); }catch(e){}
+  if(!r || r.status!==200){
+    const why = r ? tgErrorText(r.status) : 'Couldn’t reach the Worker';
+    openSheet({ render:()=>`<h3>Telegram is still on</h3><p class="sub">${esc(why)}. The Worker still has the list and may keep sending reminders. Try again when you’re online, or remove it from this phone only (then delete the Worker in Cloudflare).</p>
+      <button class="opt danger" data-act="sheetChoice" data-i="0"><i class="ti ti-unlink" aria-hidden="true"></i><div><div class="opt-t">Remove from this phone anyway</div></div></button>
+      <button class="opt" data-act="back"><i class="ti ti-x" aria-hidden="true"></i><div><div class="opt-t">Keep it on</div></div></button>`,
+      choices:[()=>{ pop(); tgForget(); toast('Telegram removed from this phone. The Worker wasn’t reached.'); }] });
+    return;
+  }
+  tgForget(); toast('Telegram reminders turned off. The list was removed from the Worker.');
+}
+function tgForget(){
+  delete state.settings.telegram; save(); tgStatus = null; tgNote = '';
+  try{ localStorage.removeItem(TG_SIG_KEY); }catch(e){}
+  renderSide(topPane()); renderHome();
+}
+
 /* ----- "Needs attention" summary on Home ----- */
 function summaryHTML(){
   if(state.settings.summaryOnOpen===false) return '';
@@ -4731,7 +4961,7 @@ async function settleSyncFor(maxMs){
   }
 }
 document.addEventListener('visibilitychange', ()=>{
-  if(document.visibilityState==='visible') maybeAutoSyncOnOpen();
+  if(document.visibilityState==='visible'){ maybeAutoSyncOnOpen(); if(!_locked && tgCfg() && Date.now() - _tgLastStatusAt > 60000) tgOnOpen(); }
   else if(syncPending() && !_locked && !_syncing && !window.EXPIRY_NO_AUTOSYNC){ clearTimeout(_autoTimer); syncNow({ interactive:false }); }
 });
 window.addEventListener('online', ()=>{
@@ -4837,7 +5067,7 @@ async function buildPlainBackup(kek){
     return new Uint8Array(await crypto.subtle.decrypt({ name:'AES-GCM', iv:rec.iv }, _sessionKey, rec.ct));
   };
   const unseal = async holder=>{ const v = Object.assign({}, holder.values); for(const k of Object.keys(holder.sealed||{})){ try{ v[k] = await openSealed(priv, holder.sealed[k]); }catch(e){} } return v; };
-  const st = syncableState(state);
+  const st = syncableState(state); delete st.settings.telegram; // the Worker access code never goes into a plain (unencrypted) backup
   const files = {};
   for(const d of st.documents){
     d.values = await unseal(d); delete d.sealed; delete d.masks;

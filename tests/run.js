@@ -350,6 +350,85 @@ async function main(){
     record('SK3. Unfolding redraws but keeps typing in search', S.w.__renders >= 1 && S.d.activeElement && S.d.activeElement.id === 'search-input' && S.$('#search-input').value === 'pass');
   }
 
+  /* ================= Telegram reminders (E1) ================= */
+  for (const width of [400, 900]) {
+    const tag = width < 720 ? 'folded' : 'unfolded';
+    const T = await open({ width }); await setup(T);
+    const CODE = 'k'.repeat(40), URL0 = 'https://expiry-reminders.example.workers.dev';
+    const wk = { calls: [], puts: [], down: false, states: [], count: 0 };
+    T.w.fetch = async (url, o = {}) => {
+      const method = (o.method || 'GET').toUpperCase(), path = String(url).replace(URL0, '');
+      wk.calls.push(method + ' ' + path + ' ' + ((o.headers || {}).Authorization === 'Bearer ' + CODE ? 'auth' : 'noauth'));
+      if (wk.down) throw new TypeError('Failed to fetch');
+      const resp = (status, body) => ({ ok: status < 300, status, json: async () => body });
+      if ((o.headers || {}).Authorization !== 'Bearer ' + CODE) return resp(401, { error: 'unauthorised' });
+      if (method === 'POST' && path === '/api/test') return resp(200, { ok: true });
+      if (method === 'PUT' && path === '/api/schedule'){ const b = JSON.parse(o.body); wk.puts.push(b); wk.count = b.items.length; return resp(200, { ok: true, count: b.items.length }); }
+      if (method === 'GET' && path === '/api/status') return resp(200, { version: 1, count: wk.count, lastRun: new Date().toISOString(), sendTime: '09:00', tz: 'Asia/Muscat', states: wk.states });
+      if (method === 'DELETE' && path === '/api/schedule'){ wk.count = 0; return resp(200, { ok: true }); }
+      return resp(404, {});
+    };
+    T.ev(`state.profiles.push({id:'ah', name:'Adam Example', relation:'Son', color:'orange'})`);
+    T.ev(`(function(){
+      const mk = (id, type, owner, exp, extra) => Object.assign({ id, typeId:type, ownerId:owner, values:{ expiry:exp }, sealed:{}, masks:{},
+        reminders: typeById(type).reminders.map((r,i)=>Object.assign({ id:id+'r'+i }, r)), attachments:[], history:[], state:'active' }, extra || {});
+      state.documents = [ mk('p1','passport','ah','2027-06-26', { values:{ expiry:'2027-06-26', ref:'FH2500924', title:'Car 523 D', issuer:'Ministry 7', note:'note 99' } }),
+        mk('x1','passport','ah','2026-10-01'), mk('a1','passport','ah','2028-01-01', { state:'archived' }),
+        mk('r2','vehicle-registration','ah','2027-01-10',{ state:'renewing', renewal:{ appliedOn:'2026-10-01', expectedBy:'2026-12-01' } }) ];
+      save(); renderHome();
+    })()`);
+    await T.click('[data-act="openSettings"]');
+    await T.click('#side-pane [data-act="settingsSection"][data-s="reminders"]');
+    record(`TG1 (${tag}). Reminders shows Telegram with a Set up button (not "coming later")`, !!T.$('#side-pane [data-act="tgSetup"]') && !/Coming later/.test(T.text('#side-pane')));
+    await T.click('#side-pane [data-act="tgSetup"]');
+    record(`TG2 (${tag}). Setup asks for the Worker address and access code (hidden) and explains what leaves the phone`, !!T.$('#tg-url') && T.$('#tg-code').type === 'password' && /Never document numbers, notes or images/.test(T.text('#side-pane')));
+    await T.type('#tg-url', 'http://not-https.example'); await T.type('#tg-code', CODE);
+    await T.click('[data-act="tgConnect"]'); await sleep(5);
+    record(`TG3 (${tag}). An address that isn't https is refused before anything is sent`, /starting with https/.test(T.text('#side-pane')) && wk.calls.length === 0);
+    await T.type('#tg-url', URL0); await T.type('#tg-code', 'w'.repeat(40));
+    await T.click('[data-act="tgConnect"]'); await T.waitFor(() => /not accepted/.test(T.text('#side-pane')), 2000);
+    record(`TG4 (${tag}). A wrong access code is reported and nothing is saved`, /Access code not accepted/.test(T.text('#side-pane')) && !T.ev('state.settings.telegram'));
+    await T.type('#tg-code', CODE);
+    await T.click('[data-act="tgConnect"]'); await T.waitFor(() => wk.puts.length > 0, 3000); await sleep(20);
+    const cfg = T.ev('JSON.stringify(state.settings.telegram)');
+    record(`TG5 (${tag}). Connect sends a test, saves the address and code, then sends the list`, wk.calls[wk.calls.length - 3 >= 0 ? 0 : 0] && wk.calls.some(c => c === 'POST /api/test auth') && /workers\.dev/.test(cfg) && wk.puts.length === 1, wk.calls.join(','));
+    const pl = wk.puts[0], txt = JSON.stringify(pl);
+    record(`TG6 (${tag}). The list: reminders + expiry day for the active passport, a renewal check for the renewing one; none for expired or archived`,
+      pl.items.filter(i => i.doc === 'p1' && i.kind === 'reminder').length >= 1 && pl.items.some(i => i.doc === 'p1' && i.kind === 'expiry' && i.date === '2027-06-26') &&
+      pl.items.some(i => i.doc === 'r2' && i.kind === 'followup' && i.date === '2026-12-01') && !pl.items.some(i => i.doc === 'x1' || i.doc === 'a1'), txt.slice(0, 400));
+    record(`TG7 (${tag}). AT-7 labels are type + first name only: no number, title, issuer or note leaves the phone`,
+      pl.items.every(i => i.label === 'Adam’s passport' || i.label === 'Adam’s vehicle registration') && !/FH2500924|523|Car |Ministry|note|\d{3}/.test(JSON.stringify(pl.items.map(i => i.label)) + JSON.stringify(pl.people.map(x => x.name))) && !/FH2500924|Ministry|note 99|Car 523/.test(txt), JSON.stringify(pl.items.map(i => i.label)));
+    record(`TG8 (${tag}). Send time and time zone go with the list`, pl.sendTime === '09:00' && typeof pl.tz === 'string' && Number.isSafeInteger(pl.version));
+    const n0 = wk.puts.length; T.ev('save()'); await sleep(3200);
+    record(`TG9 (${tag}). An unchanged list isn't sent again`, wk.puts.length === n0);
+    T.ev(`state.settings.reminderTime = '07:30'; save()`); await T.waitFor(() => wk.puts.length > n0, 5000);
+    record(`TG10 (${tag}). Changing the reminder time sends the list again`, wk.puts.length === n0 + 1 && wk.puts[n0].sendTime === '07:30');
+    // Telegram taps come back to the app
+    wk.states = [{ id: 'r-p1-3m-2027-06-26', doc: 'p1', status: 'ack', at: '2026-11-05T05:01:00Z', sent: 2 }, { id: 'f-r2-2026-12-01', doc: 'r2', status: 'snoozed', until: '2026-11-13', at: '2026-11-05T05:02:00Z', sent: 1 }];
+    await T.ev('tgRefreshStatus()'); await sleep(5);
+    T.ev('closeAllPanes()'); await sleep(5);
+    record(`TG11 (${tag}). Home rows show the Telegram state next to the date`, /acknowledged/.test(T.text('#list-pane')) && /snoozed to 13 Nov/.test(T.text('#list-pane')), T.text('#list-pane').slice(0, 300));
+    await T.click('[data-act="openDoc"][data-id="p1"]');
+    record(`TG12 (${tag}). The document says "Acknowledged in Telegram 5 Nov · next reminder …"`, /Acknowledged in Telegram 5 Nov · next reminder/.test(T.text('#side-pane')));
+    wk.states = [{ id: 'r-p1-3m-2027-06-26', doc: 'p1', status: 'renewing', at: '2026-11-06T05:01:00Z', sent: 1 }];
+    await T.ev('tgRefreshStatus()'); await sleep(5);
+    record(`TG13 (${tag}). "Renewing now" in Telegram: the document offers to record the renewal`, !!T.$('#side-pane .tg-renew [data-act="renew"]'));
+    await T.click('#side-pane [data-act="tgNotNow"]');
+    record(`TG14 (${tag}). "Not now" hides the offer`, !T.$('#side-pane .tg-renew'));
+    // turning off deletes the list on the Worker
+    await T.click('[data-act="openSettings"]');
+    await T.click('[data-act="tgOff"]'); await T.click('#sheet [data-act="sheetChoice"][data-i="0"]'); await sleep(20);
+    record(`TG15 (${tag}). Turn off deletes the list on the Worker and forgets the address and code`, wk.calls.includes('DELETE /api/schedule auth') && !T.ev('state.settings.telegram') && !!T.$('#side-pane [data-act="tgSetup"]'));
+    // offline: the list waits and goes on the next open
+    T.ev(`state.settings.telegram = { url:'${URL0}', code:'${CODE}', label:'generic' }; save()`);
+    wk.down = true; await T.ev('tgPush()'); const pend = T.ev('tgNote');
+    wk.down = false; const n1 = wk.puts.length; T.ev('tgOnOpen()'); await T.waitFor(() => wk.puts.length > n1, 3000);
+    record(`TG16 (${tag}). Offline: noted, then sent when the app opens again`, /Offline/.test(pend) && wk.puts.length === n1 + 1, pend);
+    record(`TG17 (${tag}). Generic wording: every label is "A document" and no names are sent`, wk.puts[wk.puts.length - 1].items.every(i => i.label === 'A document') && wk.puts[wk.puts.length - 1].people.length === 0);
+    T.ev('lockApp()'); await sleep(30);
+    record(`TG18 (${tag}). Locking forgets the Telegram state`, T.ev('tgStatus === null'));
+  }
+
   /* ================= calendar view ================= */
   {
     const C = await open({ idb: new IDBFactory() }); // today is 6 Nov 2026

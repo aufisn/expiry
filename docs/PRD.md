@@ -197,10 +197,10 @@ Claude never handles the token, chat ID or access code.
 ### E1.10 Build plan (after DG-E1)
 | Step | Delivers |
 |---|---|
-| E1-a | Worker project (separate repo, code only), D1 schema, secret setup script, webhook security, tests with a fake clock |
-| E1-b | Daily run, messages, buttons, commands, queue |
-| E1-c | Expiry: reminder list, sync to Worker, Settings screen, state on documents |
-| E1-d | Security review (security-reviewer agent: PASS required), Fold check, go live |
+| E1-a | Worker project (separate repo, code only), D1 schema, secret setup script, webhook security, tests with a fake clock — **built 2026-11-28** (folder `Expiry-Reminders`, 17 tests) |
+| E1-b | Daily run, messages, buttons, commands, queue — **built 2026-11-28** (hourly run; a failed send is retried next hour) |
+| E1-c | Expiry: reminder list, sync to Worker, Settings screen, state on documents — **built 2026-11-28** (mock-up `ux/telegram-reminders.html`) |
+| E1-d | Security review (security-reviewer agent: PASS required), Fold check, go live — security PASS 2026-11-28; setup and Fold check pending |
 
 ---
 
