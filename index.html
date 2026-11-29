@@ -119,6 +119,14 @@
   .tg-steps input:focus{border-color:var(--accent);}
   .tag.warn{background:var(--amber-bg); color:var(--amber);}
   .tg-renew{border-color:var(--accent); padding:10px 14px;}
+  .row-right{display:flex; flex-direction:column; align-items:flex-end; gap:5px; flex:none;}
+  .tg-badge{display:inline-flex; align-items:center; gap:2px; font-size:11px; font-weight:500; padding:1px 7px 1px 5px; border-radius:999px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-2); white-space:nowrap; flex:none;}
+  .tg-badge .ti{font-size:14px;} .tg-badge span{margin-left:2px;}
+  .tl-item .tg-badge{align-self:center;}
+  .tg-badge.ok{color:var(--green); border-color:var(--green); background:var(--green-bg);}
+  .tg-badge.snz{color:var(--amber); border-color:var(--amber); background:var(--amber-bg);}
+  .tg-badge.ren{color:var(--blue); border-color:var(--blue); background:var(--blue-bg);}
+  .tg-badge.wait{color:var(--red); border-color:var(--red); background:var(--red-bg);}
   .set-acc{margin:0 0 8px;} .set-acc .set-sec{margin:0;}
   .set-acc.open .set-sec{border-bottom-left-radius:0; border-bottom-right-radius:0; background:var(--surface-2);}
   .set-acc.open .set-sec .ti-chevron-up{color:var(--accent);}
@@ -867,13 +875,13 @@ function docRowHTML({d, st}, opts){
   opts = opts || {};
   const t = typeById(d.typeId), p = profileById(d.ownerId), today = todayDate();
   const owner = opts.showOwner!==false && ui.profile==='all' && p ? `<span class="dot pc-${esc(p.color)}"></span>${esc(p.name)}` : '';
-  const tw = typeof tgRowWord==='function' ? tgRowWord(d) : '';
-  const sub = [owner, esc(rowDateLine(d, st)), esc(listValue(d)), tw ? `<i class="ti ti-brand-telegram" aria-hidden="true"></i> ${esc(tw)}` : ''].filter(Boolean).join(' · ');
+  const sub = [owner, esc(rowDateLine(d, st)), esc(listValue(d))].filter(Boolean).join(' · ');
+  const tg = typeof tgBadgeHTML==='function' ? tgBadgeHTML(d) : '';
   const badge = st==='archived' || st==='renewing' ? badgeText(d, today) : timeLeftWords(d.values.expiry, today) || badgeText(d, today);
   return `<button class="row${opts.sel===d.id?' sel':''}" data-act="openDoc" data-id="${esc(d.id)}">
       <i class="ti ti-${esc(t.icon)}" aria-hidden="true"></i>
       <div class="row-main"><div class="row-title">${esc(docTitle(d))}</div>${sub?`<div class="row-sub">${sub}</div>`:''}</div>
-      <span class="badge st-${st}">${esc(badge)}</span></button>`;
+      ${tg ? `<span class="row-right"><span class="badge st-${st}">${esc(badge)}</span>${tg}</span>` : `<span class="badge st-${st}">${esc(badge)}</span>`}</button>`;
 }
 // The sync status pill: replaces pressing "Sync now"; amber or red only when something needs you.
 function syncState(){
@@ -980,7 +988,7 @@ function timelineHTML(all, sel){
     const dt = parseISO(e.date), m = mfmt.format(dt);
     if(m!==month){ month = m; html += `<div class="tl-month">${esc(m)}</div>`; }
     html += `<button class="tl-item${sel===e.d.id?' sel':''}" data-act="openDoc" data-id="${esc(e.d.id)}"><div class="tl-day"><b>${dt.getDate()}</b><small>${esc(wfmt.format(dt))}</small></div>
-      <div class="tl-body k-${e.kind}"><div class="tl-title">${esc(e.title.charAt(0).toUpperCase()+e.title.slice(1))}</div><div class="tl-sub">${esc(e.sub)}</div></div></button>`;
+      <div class="tl-body k-${e.kind}"><div class="tl-title">${esc(e.title.charAt(0).toUpperCase()+e.title.slice(1))}</div><div class="tl-sub">${esc(e.sub)}</div></div>${typeof tgBadgeHTML==='function' ? tgBadgeHTML(e.d) : ''}</button>`;
   }
   if(!evs.length) html += `<div class="empty"><div>Nothing expires in the next 12 months.</div><button class="link-btn" data-act="tlMode" data-m="all">See all documents</button></div>`;
   else html += `<button class="link-btn" data-act="tlMode" data-m="all" style="margin-top:10px">All documents, including later ones</button>`;
@@ -4160,13 +4168,16 @@ function tgDocState(d){
   return st.slice().sort((a,b)=>day(a)<day(b)?1:-1)[0];
 }
 function tgShortDate(iso){ iso = String(iso||''); const x = iso.length > 10 ? new Date(iso) : parseISO(iso); return x && !isNaN(x) ? x.getDate()+' '+MONTHS[x.getMonth()] : ''; }
-function tgRowWord(d){
+function tgBadgeHTML(d){
   const s = tgDocState(d); if(!s) return '';
   const today = toISO(todayDate());
-  if(s.status==='renewing') return 'renewing';
-  if(s.status==='snoozed' && s.until > today) return 'snoozed to ' + tgShortDate(s.until);
-  if(s.status==='ack') return 'acknowledged';
-  return s.sent ? 'not answered' : '';
+  let cls, mark, extra = '', label;
+  if(s.status==='renewing'){ cls = 'ren'; mark = 'refresh'; label = 'Renewing now tapped in Telegram'; }
+  else if(s.status==='snoozed' && s.until > today){ cls = 'snz'; mark = 'zzz'; extra = tgShortDate(s.until); label = 'Snoozed in Telegram until ' + extra; }
+  else if(s.status==='ack'){ cls = 'ok'; mark = 'check'; label = 'Acknowledged in Telegram'; }
+  else if(s.sent){ cls = 'wait'; mark = 'bell-ringing'; extra = String(s.sent); label = 'Sent in Telegram ' + s.sent + (s.sent===1 ? ' time' : ' times') + ', not answered'; }
+  else return '';
+  return `<span class="tg-badge ${cls}" title="${esc(label)}" aria-label="${esc(label)}"><i class="ti ti-brand-telegram" aria-hidden="true"></i><i class="ti ti-${mark}" aria-hidden="true"></i>${extra ? `<span>${esc(extra)}</span>` : ''}</span>`;
 }
 function tgNextDate(d){
   const today = toISO(todayDate());

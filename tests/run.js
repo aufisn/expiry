@@ -407,7 +407,8 @@ async function main(){
     wk.states = [{ id: 'r-p1-3m-2027-06-26', doc: 'p1', status: 'ack', at: '2026-11-05T05:01:00Z', sent: 2 }, { id: 'f-r2-2026-12-01', doc: 'r2', status: 'snoozed', until: '2026-11-13', at: '2026-11-05T05:02:00Z', sent: 1 }];
     await T.ev('tgRefreshStatus()'); await sleep(5);
     T.ev('closeAllPanes()'); await sleep(5);
-    record(`TG11 (${tag}). Home rows show the Telegram state next to the date`, /acknowledged/.test(T.text('#list-pane')) && /snoozed to 13 Nov/.test(T.text('#list-pane')), T.text('#list-pane').slice(0, 300));
+    const b1 = T.$('#list-pane [data-id="p1"] .row-right .tg-badge.ok'), b2 = T.$('#list-pane [data-id="r2"] .row-right .tg-badge.snz');
+    record(`TG11 (${tag}). Home rows show a Telegram badge under the time-left badge: ✓ acknowledged, snoozed with its date`, !!b1 && !!b1.querySelector('.ti-check') && !!b2 && /13 Nov/.test(b2.textContent) && /Snoozed in Telegram until 13 Nov/.test(b2.getAttribute('aria-label')) && !/acknowledged/.test(T.text('#list-pane .row-sub')), T.$('#list-pane').innerHTML.slice(0, 300));
     await T.click('[data-act="openDoc"][data-id="p1"]');
     record(`TG12 (${tag}). The document says "Acknowledged in Telegram 5 Nov · next reminder …"`, /Acknowledged in Telegram 5 Nov · next reminder/.test(T.text('#side-pane')));
     wk.states = [{ id: 'r-p1-3m-2027-06-26', doc: 'p1', status: 'renewing', at: '2026-11-06T05:01:00Z', sent: 1 }];

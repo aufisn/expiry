@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram badge</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.50.0/dist/tabler-icons.min.css" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F5F1E8; --surface:#FFFFFF; --surface-2:#FBF8F1; --border:#DAD5C8; --border-strong:#C7C0AC;
+    --text:#2B2B28; --text-2:#6B6858; --text-3:#9C9887; --accent:#7A2E2E; --accent-bg:#F3E6E3; --on-accent:#FFFFFF;
+    --red:#A33333; --red-bg:#F7E6E6; --amber:#8A5A0B; --amber-bg:#F8EBD3; --green:#3B6D2E; --green-bg:#E4EFDC;
+    --radius:12px; --page:#E9E4D8;
+  }
+  html[data-theme="midnight"]{
+    --bg:#12161F; --surface:#1B212D; --surface-2:#212838; --border:#2A3140; --border-strong:#3A4356;
+    --text:#E9E4D8; --text-2:#A8A290; --text-3:#6E7280; --accent:#C9A227; --accent-bg:#332B18; --on-accent:#12161F;
+    --red:#E08A7C; --red-bg:#3A2420; --amber:#E0B054; --amber-bg:#3A2E18; --green:#7CC495; --green-bg:#1A3024;
+    --page:#0B0E14;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:var(--page); color:var(--text); font-family:'Inter',system-ui,sans-serif; font-size:15px; line-height:1.45;}
+  .wrap{max-width:1300px; margin:0 auto; padding:20px 16px 60px;}
+  h1{font-size:22px; font-weight:600; margin:0 0 4px}
+  .intro{color:var(--text-2); margin:0 0 14px; font-size:14px; max-width:820px}
+  .bar{display:flex; gap:8px; margin:0 0 18px}
+  .tab{border:1px solid var(--border-strong); background:none; color:var(--text); border-radius:999px; padding:7px 14px; font:inherit; font-size:14px; cursor:pointer}
+  h2{font-size:18px; font-weight:600; margin:26px 0 4px}
+  .what{color:var(--text-2); font-size:14px; margin:0 0 10px; max-width:860px}
+  .frames{display:flex; gap:22px; align-items:flex-start; overflow-x:auto; padding-bottom:8px}
+  .fcap{font-size:12px; color:var(--text-3); margin:0 0 6px}
+  .device{border:8px solid #05070B; border-radius:28px; background:var(--bg); overflow:hidden; flex:none}
+  html:not([data-theme="midnight"]) .device{border-color:#3A3A36}
+  .fold{width:375px; height:760px} .open{width:840px; height:700px; border-radius:22px}
+  .scr{height:100%; overflow:hidden; padding:10px 14px}
+  .split{display:grid; grid-template-columns:340px 1fr; height:100%}
+  .split > div{overflow:hidden; padding:10px 14px} .split > div:last-child{background:var(--surface-2); border-left:1px solid var(--border); padding:10px 22px}
+  .top{display:flex; align-items:center; gap:6px; min-height:44px; margin-bottom:6px}
+  .top h3{flex:1; margin:0; font-size:19px; font-weight:600}
+  .ib{width:36px; height:36px; display:flex; align-items:center; justify-content:center; color:var(--text-2); font-size:20px}
+  .sec{display:flex; align-items:center; gap:12px; width:100%; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:12px; margin-bottom:8px}
+  .sec.sel{border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent)}
+  .sec > .ti:first-child{font-size:22px; color:var(--accent); width:28px; text-align:center}
+  .sec .t{flex:1; min-width:0} .sec b{display:block; font-weight:600} .sec small{display:block; color:var(--text-2); font-size:12px; margin-top:2px}
+  .sec .ti-chevron-right{color:var(--text-3)}
+  .sub-title{font-size:12px; color:var(--text-3); margin:14px 0 6px}
+  .card{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:10px 14px; margin-bottom:10px}
+  .kv{display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); font-size:14px}
+  .kv:last-child{border-bottom:none} .kv .k{font-weight:500} .kv small{display:block; color:var(--text-2); font-size:12px; font-weight:400}
+  .on{font-size:12px; padding:2px 8px; border-radius:6px; background:var(--green-bg); color:var(--green)}
+  .chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px}
+  .chip{border:1px solid var(--border-strong); border-radius:999px; padding:5px 11px; font-size:13px; color:var(--text-2)}
+  .chip.on2{background:var(--accent-bg); border-color:var(--accent); color:var(--accent)}
+  .btn{border:1px solid var(--border-strong); border-radius:10px; padding:8px 12px; font-size:13px; display:inline-flex; gap:6px; align-items:center; background:var(--surface-2)}
+  .danger{color:var(--red)}
+  .back{display:flex; align-items:center; gap:6px; color:var(--text-2); font-size:14px}
+  ol.notes{color:var(--text-2); font-size:14px; padding-left:18px; max-width:900px}
+
+  .acc{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); margin-bottom:8px; overflow:hidden}
+  .acc .sec{border:none; border-radius:0; margin:0; background:none}
+  .acc.open .sec{border-bottom:1px solid var(--border); background:var(--surface-2)}
+  .acc .body{padding:4px 12px 6px}
+  .acc .body .card{border:none; padding:6px 0; margin:0; border-bottom:1px solid var(--border); border-radius:0}
+  .acc .body .card:last-child{border-bottom:none}
+  .sec .ti-chevron-down,.sec .ti-chevron-up{color:var(--text-3); font-size:20px}
+  .acc.open .sec .ti-chevron-up{color:var(--accent)}
+  .col{max-width:620px; margin:0 auto}
+  .hdr{display:flex; align-items:center; gap:4px}
+  .pill{background:var(--green-bg); color:var(--green); border-radius:999px; padding:4px 10px; font-size:13px; display:inline-flex; gap:4px; align-items:center}
+  .gone{position:relative; opacity:.45}
+  .gone::after{content:''; position:absolute; left:4px; right:4px; top:50%; border-top:2px solid var(--red); transform:rotate(-35deg)}
+  .device .scr{overflow-y:auto}
+  .acc .sec{cursor:pointer}
+  .acc:not(.open) .body{display:none}
+
+  .row{display:flex; align-items:center; gap:12px; background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:12px; margin-bottom:8px}
+  .row > .ti:first-child{font-size:24px; color:var(--text-2); width:28px; text-align:center}
+  .row .t{flex:1; min-width:0} .row b{display:block; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .row small{display:block; color:var(--text-2); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .dot{display:inline-block; width:8px; height:8px; border-radius:50%; background:#6FA295; margin-right:4px}
+  .right{display:flex; flex-direction:column; align-items:flex-end; gap:5px; flex:none}
+  .tl{font-size:13px; padding:3px 9px; border-radius:7px}
+  .tl.amber{background:var(--amber-bg); color:var(--amber)} .tl.green{background:var(--green-bg); color:var(--green)}
+  .tg{display:inline-flex; align-items:center; gap:3px; font-size:12px; padding:2px 7px 2px 5px; border-radius:999px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-2); white-space:nowrap}
+  .tg .ti{font-size:14px}
+  .tg.ok{color:var(--green); border-color:var(--green); background:var(--green-bg)}
+  .tg.snz{color:var(--amber); border-color:var(--amber); background:var(--amber-bg)}
+  .tg.ren{color:#3F6FA8; border-color:#3F6FA8; background:#E3ECF7}
+  html[data-theme="midnight"] .tg.ren{color:#8DB4E8; border-color:#8DB4E8; background:#1C2A3D}
+  .tg.wait{color:var(--red); border-color:var(--red); background:var(--red-bg)}
+  .legend{display:grid; grid-template-columns:auto 1fr; gap:8px 14px; align-items:center; max-width:560px; font-size:14px; color:var(--text-2)}
+  .ann{border:2px dashed #19B3C9; border-radius:10px; padding:2px}
+</style>
+</head>
+<body><div class="wrap">
+<h1>Expiry · Telegram state on Home rows</h1>
+<p class="intro">Mock-up with made-up names. The Telegram state moves out of the grey line (where it was cut off, and hidden altogether when unfolded) into a small badge under the time-left badge on the right: the Telegram icon plus a status mark. The wording stays on the document itself.</p>
+<div class="bar"><button class="tab" id="theme"><i class="ti ti-moon"></i> Midnight theme</button></div>
+<h2>The four badges</h2><div class="legend">
+<span class="tg ok"><i class="ti ti-brand-telegram"></i><i class="ti ti-check"></i></span><span>Acknowledged in Telegram</span>
+<span class="tg snz"><i class="ti ti-brand-telegram"></i><i class="ti ti-zzz"></i> 9 Dec</span><span>Snoozed, with the day it comes back</span>
+<span class="tg ren"><i class="ti ti-brand-telegram"></i><i class="ti ti-refresh"></i></span><span>“Renewing now” tapped (the document asks to record the renewal)</span>
+<span class="tg wait"><i class="ti ti-brand-telegram"></i><i class="ti ti-bell-ringing"></i> 3</span><span>Sent, not answered yet (number of times sent)</span>
+<span style="color:var(--text-3)">(nothing)</span><span>No Telegram message yet for this document</span></div>
+<h2>Folded (cover screen)</h2><div class="frames"><div><div class="fcap">Folded · Home</div><div class="device fold"><div class="scr"><div class="top"><h3 style="font-size:24px">Expiry</h3><span class="ib"><i class="ti ti-calendar-month"></i></span><span class="ib"><i class="ti ti-search"></i></span><span class="ib"><i class="ti ti-settings"></i></span></div><div class="sub-title">Needs action and valid</div><div class="row"><i class="ti ti-world"></i><div class="t"><b>Diplomatic Passport</b><small><span class="dot"></span>Adam · 26 Jun 2027 · ••••924</small></div><div class="right"><span class="tl amber">6 months</span><span class="tg ok"><i class="ti ti-brand-telegram"></i><i class="ti ti-check"></i></span></div></div><div class="row"><i class="ti ti-car"></i><div class="t"><b>Sedan</b><small><span class="dot" style="background:#7593C9"></span>Sara · 12 Feb 2027 · 523 D</small></div><div class="right"><span class="tl green">2 months</span><span class="tg snz"><i class="ti ti-brand-telegram"></i><i class="ti ti-zzz"></i> 9 Dec</span></div></div><div class="row"><i class="ti ti-id"></i><div class="t"><b>ID card</b><small><span class="dot" style="background:#A88FC9"></span>Sara · 19 Apr 2027</small></div><div class="right"><span class="tl green">4 months</span><span class="tg ren"><i class="ti ti-brand-telegram"></i><i class="ti ti-refresh"></i></span></div></div><div class="row"><i class="ti ti-car"></i><div class="t"><b>Registration</b><small><span class="dot" style="background:#7593C9"></span>Sara · 3 Mar 2027</small></div><div class="right"><span class="tl green">3 months</span><span class="tg wait"><i class="ti ti-brand-telegram"></i><i class="ti ti-bell-ringing"></i> 3</span></div></div><div class="row"><i class="ti ti-home"></i><div class="t"><b>Home insurance</b><small><span class="dot" style="background:#7593C9"></span>Sara · 1 Sep 2027</small></div><div class="right"><span class="tl green">9 months</span></div></div></div></div></div></div>
+<h2>Unfolded (inner screen)</h2><div class="frames"><div><div class="fcap">Unfolded · list on the left keeps the badge (it no longer sits at the end of the cut-off line)</div><div class="device open"><div class="split">
+<div style="overflow-y:auto"><div class="top"><h3 style="font-size:24px">Expiry</h3><span class="ib"><i class="ti ti-calendar-month"></i></span><span class="ib"><i class="ti ti-search"></i></span><span class="ib"><i class="ti ti-settings"></i></span></div><div class="row"><i class="ti ti-world"></i><div class="t"><b>Diplomatic Passport</b><small><span class="dot"></span>Adam · 26 Jun 2027 · ••••924</small></div><div class="right"><span class="tl amber">6 months</span><span class="tg ok"><i class="ti ti-brand-telegram"></i><i class="ti ti-check"></i></span></div></div><div class="row"><i class="ti ti-car"></i><div class="t"><b>Sedan</b><small><span class="dot" style="background:#7593C9"></span>Sara · 12 Feb 2027 · 523 D</small></div><div class="right"><span class="tl green">2 months</span><span class="tg snz"><i class="ti ti-brand-telegram"></i><i class="ti ti-zzz"></i> 9 Dec</span></div></div><div class="row"><i class="ti ti-id"></i><div class="t"><b>ID card</b><small><span class="dot" style="background:#A88FC9"></span>Sara · 19 Apr 2027</small></div><div class="right"><span class="tl green">4 months</span><span class="tg ren"><i class="ti ti-brand-telegram"></i><i class="ti ti-refresh"></i></span></div></div><div class="row"><i class="ti ti-car"></i><div class="t"><b>Registration</b><small><span class="dot" style="background:#7593C9"></span>Sara · 3 Mar 2027</small></div><div class="right"><span class="tl green">3 months</span><span class="tg wait"><i class="ti ti-brand-telegram"></i><i class="ti ti-bell-ringing"></i> 3</span></div></div><div class="row"><i class="ti ti-home"></i><div class="t"><b>Home insurance</b><small><span class="dot" style="background:#7593C9"></span>Sara · 1 Sep 2027</small></div><div class="right"><span class="tl green">9 months</span></div></div></div>
+<div style="overflow-y:auto"><div class="top"><span class="ib"><i class="ti ti-x"></i></span><h3>Diplomatic Passport</h3></div>
+<div class="card"><div class="kv"><span class="k">6 months before</span><span>26 Dec 2026</span></div><div class="kv"><span class="k">3 months before</span><span>26 Mar 2027</span></div></div>
+<div style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--green);padding:6px 2px"><span class="tg ok"><i class="ti ti-brand-telegram"></i><i class="ti ti-check"></i></span> Acknowledged in Telegram 28 Nov · next reminder 26 Mar 2027</div></div></div></div></div></div>
+<h2>Notes</h2><ol class="notes">
+<li>The badge is the same on every Home design (List, Timeline, Family) and in search results.</li>
+<li>The row keeps its height: the badge sits under the time-left badge, so the person, date and number line has its full width again.</li>
+<li>Colours follow the app: green done, amber snoozed, blue renewing, red waiting for you.</li>
+</ol></div>
+<script>const tb=document.getElementById('theme');tb.addEventListener('click',()=>{const h=document.documentElement,dark=h.dataset.theme==='midnight';h.dataset.theme=dark?'paper':'midnight';tb.innerHTML=dark?'<i class="ti ti-moon"></i> Midnight theme':'<i class="ti ti-sun"></i> Paper theme';});</script>
+</body></html>
